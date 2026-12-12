@@ -48,6 +48,7 @@
   import { sourceText } from '../lib/i18n';
   import { droppedControls, HOW_TO_PLAY, MAY_NOT_START, UNKNOWN_ACCESS } from '../lib/webrtc/access';
   import { CODECS, codecName, defaultChoice, fitChoice, hardwareCodecs, inTheWay, optionFor, receivableCodecs, streamOptions, type AppEntry, type Choice, type StreamOption } from '../lib/webrtc/client';
+  import { canvasMirror } from '../lib/webrtc/canvas-mirror';
   import { CursorController, overlayPosition } from '../lib/webrtc/cursor';
   import { countConnectedPads, PadReads } from '../lib/webrtc/gamepad-loop';
   import { CachedRect, chordMessages, cropPadding, exitPointerLock, lockKeyboard, requestPointerLock, shownSize } from '../lib/webrtc/input';
@@ -1141,7 +1142,7 @@
       oncontextmenu={(event) => event.preventDefault()}
       onblur={surfaceBlurred}
     >
-      <video id="play-video" bind:this={video} autoplay playsinline onresize={syncCursor}></video>
+      <video id="play-video" bind:this={video} use:canvasMirror autoplay playsinline onresize={syncCursor}></video>
       {#if showOverlayCursor && overlayCursor}
         <img
           class="remote-cursor"

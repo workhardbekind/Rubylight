@@ -13,6 +13,7 @@
   import { onTv } from '../play/play-input-source';
   import { clampVolume } from '../play/play-picture';
   import { copyText } from '../lib/clipboard';
+  import { canvasMirror } from '../lib/webrtc/canvas-mirror';
   import { CursorController, overlayPosition } from '../lib/webrtc/cursor';
   import { countConnectedPads, PadReads } from '../lib/webrtc/gamepad-loop';
   import { GuestStream, Rejoins, gamepads, inviteToken, keyboardMouse, type Ending, type Joined, type Permission } from '../lib/webrtc/guest';
@@ -650,7 +651,7 @@
         oncontextmenu={(event) => event.preventDefault()}
         onblur={surfaceBlurred}
       >
-        <video id="guest-video" bind:this={video} autoplay playsinline onresize={syncCursor}></video>
+        <video id="guest-video" bind:this={video} use:canvasMirror autoplay playsinline onresize={syncCursor}></video>
         {#if overlayCursor && phase === 'streaming' && (pointerLocked || !typing || !surfaceFocused)}
           <img
             class="remote-cursor"
