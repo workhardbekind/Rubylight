@@ -1,0 +1,104 @@
+<#
+.SYNOPSIS
+  Keeps this fork's main branch on top of upstream Rubylight (RamazanKara/Rubylight).
+
+.DESCRIPTION
+  Fetches upstream main and its tags, rebases the fork's own commits (origin/main minus
+  upstream/main) onto upstream main, runs the web checks for the fork's changes, and
+  force-pushes main (with lease) and the tags to origin. When the rebase conflicts or the
+  checks fail it pushes nothing and opens (or comments on) one issue in the fork.
+
+  Run from any clone with remotes "origin" (the fork) and "upstream". Needs git, gh (signed
+  in) and npm. Register a daily run with -Register.
+#>
+param(
+  [switch]$Register,
+  [switch]$DryRun
+)
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$fork = 'workhardbekind/Rubylight'
+$log = Join-Path $repo '.git\fork-sync.log'  # inside .git, so it never dirties the clone
+$issueTitle = 'Upstream sync needs attention'
+
+function Write-Log([string]$text) {
+  $line = '{0:yyyy-MM-dd HH:mm:ss} {1}' -f (Get-Date), $text
+  Add-Content -Path $log -Value $line
+  Write-Output $line
+}
+
+if ($Register) {
+  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
+  $trigger = New-ScheduledTaskTrigger -Daily -At 5am
+  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+  Register-ScheduledTask -TaskName 'Rubylight fork upstream sync' -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+  Write-Output 'Registered "Rubylight fork upstream sync" (daily, 5 AM, catches up after a missed run).'
+  return
+}
+
+function Invoke-Git {
+  $out = & git -C $repo @args 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' ') failed: $out" }
+  $out
+}
+
+function Report-Problem([string]$why) {
+  Write-Log "problem: $why"
+  if ($DryRun) { return }
+  $body = "The daily sync could not move ``main`` onto upstream ``$upstreamHead``.`n`n$why`n`nRebase the fork's commits by hand (``git rebase upstream/main``), fix them, and push; the next run carries on."
+  $open = gh issue list -R $fork --state open --search "in:title `"$issueTitle`"" --json number --jq '.[0].number' 2>$null
+  if ($open) { gh issue comment $open -R $fork --body $body | Out-Null }
+  else { gh issue create -R $fork --title $issueTitle --body $body | Out-Null }
+}
+
+try {
+  if ((Invoke-Git status --porcelain) -ne $null) { throw "the clone at $repo has uncommitted changes; skipping" }
+  Invoke-Git fetch --quiet upstream main --tags | Out-Null
+  Invoke-Git fetch --quiet origin main | Out-Null
+  $upstreamHead = (Invoke-Git rev-parse --short upstream/main).Trim()
+  & git -C $repo merge-base --is-ancestor upstream/main origin/main
+  if ($LASTEXITCODE -eq 0) { Write-Log "up to date with upstream $upstreamHead"; return }
+
+  $ours = @(Invoke-Git rev-list --reverse upstream/main..origin/main)
+  Write-Log "upstream moved to $upstreamHead; replaying $($ours.Count) fork commit(s)"
+  Invoke-Git checkout --quiet -B main origin/main | Out-Null
+  & git -C $repo rebase --quiet upstream/main 2>&1 | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    $conflicts = (& git -C $repo diff --name-only --diff-filter=U) -join ', '
+    & git -C $repo rebase --abort 2>&1 | Out-Null
+    Invoke-Git checkout --quiet -B main origin/main | Out-Null
+    Report-Problem "The rebase conflicted in: $conflicts"
+    return
+  }
+
+  # The fork's changes live in the web console; check them before publishing.
+  Push-Location (Join-Path $repo 'rust\web')
+  try {
+    $checks = @(
+      @{ name = 'npm ci'; run = { npm ci --no-audit --no-fund --loglevel=error } },
+      @{ name = 'svelte-check'; run = { npm run check } },
+      @{ name = 'web tests'; run = { node --test CanvasMirror.test.mjs Play.test.mjs Guests.test.mjs WebrtcStream.test.mjs } }
+    )
+    foreach ($check in $checks) {
+      $out = & $check.run 2>&1 | Out-String
+      if ($LASTEXITCODE -ne 0) {
+        Invoke-Git checkout --quiet -B main origin/main | Out-Null
+        $tail = ($out -split "`n" | Select-Object -Last 40) -join "`n"
+        Report-Problem "$($check.name) failed after the rebase:`n`n``````n$tail`n``````"
+        return
+      }
+    }
+  } finally { Pop-Location }
+
+  if ($DryRun) { Write-Log 'dry run: rebased and checked, not pushed'; return }
+  Invoke-Git push --quiet --force-with-lease=main:origin/main origin main | Out-Null
+  Invoke-Git push --quiet origin --tags | Out-Null
+  Write-Log "pushed main on top of upstream $upstreamHead"
+
+  # Say so once upstream ships its own fix, so the fork's copy can be dropped.
+  $upstreamFix = & git -C $repo grep -l MediaStreamTrackProcessor upstream/main -- rust/web/src 2>$null
+  if ($upstreamFix) { Write-Log "note: upstream now uses MediaStreamTrackProcessor ($($upstreamFix -join ', ')); check whether the fork's canvas mirror is still needed" }
+} catch {
+  Write-Log "error: $($_.Exception.Message)"
+  exit 1
+}
