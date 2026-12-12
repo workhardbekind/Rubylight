@@ -26,4 +26,6 @@ runs every day: it fetches upstream and its release tags, replays the fork's com
 checks, and force-pushes `main`. If the replay conflicts or a check fails, it pushes nothing and
 opens an issue titled "Upstream sync needs attention" here.
 
-GitHub Actions are off in this fork, so upstream's CI and release workflows don't run on its pushes.
+The sync runs on Dave's PC as the scheduled task "Rubylight fork upstream sync" (daily, 5 AM), not
+in GitHub Actions: GitHub keeps a fork's workflows off until they are enabled, so upstream's CI and
+release workflows don't run here.
