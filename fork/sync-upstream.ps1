@@ -80,7 +80,11 @@ try {
       @{ name = 'web tests'; run = { node --test CanvasMirror.test.mjs Play.test.mjs Guests.test.mjs WebrtcStream.test.mjs } }
     )
     foreach ($check in $checks) {
+      # npm and node write notices to stderr; with 'Stop' PowerShell would throw on them, so
+      # only the exit code decides.
+      $ErrorActionPreference = 'Continue'
       $out = & $check.run 2>&1 | Out-String
+      $ErrorActionPreference = 'Stop'
       if ($LASTEXITCODE -ne 0) {
         Invoke-Git checkout --quiet -B main origin/main | Out-Null
         $tail = ($out -split "`n" | Select-Object -Last 40) -join "`n"
