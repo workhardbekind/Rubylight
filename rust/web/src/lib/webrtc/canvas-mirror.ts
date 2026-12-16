@@ -170,14 +170,19 @@ export function canvasMirror(video: HTMLVideoElement, enabled: boolean = wantsCa
     ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) as CanvasRenderingContext2D | null;
     video.after(canvas);
     check();
-    watch = window.setInterval(check, WATCH_MS);
+    // Looks at the video element only, never at the host, and re-arms itself so it stops with the mirror.
+    const tick = () => {
+      check();
+      watch = window.setTimeout(tick, WATCH_MS);
+    };
+    watch = window.setTimeout(tick, WATCH_MS);
     video.addEventListener('loadedmetadata', check);
     video.addEventListener('emptied', check);
     console.info('Rubylight: drawing the stream on a canvas (?canvas=off turns it off on this device).');
   };
 
   const stop = () => {
-    clearInterval(watch);
+    clearTimeout(watch);
     watch = 0;
     video.removeEventListener('loadedmetadata', check);
     video.removeEventListener('emptied', check);
