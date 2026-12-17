@@ -43,16 +43,18 @@ approach, a script added to the release build's pages, has run in a Tesla.
 ## Staying current with upstream
 
 [`sync-upstream.ps1`](sync-upstream.ps1) runs every day at 5 AM as the scheduled task "Rubylight
-fork upstream sync" on Dave's PC. It fetches upstream `main` and its tags, rebases this fork's
-commits onto it, checks the result, and force-pushes `main` (with lease) and the tags. `main` is
-rebased, so its history is rewritten whenever upstream moves.
+fork upstream sync" on Dave's PC. It fetches upstream `main`, rebases this fork's commits onto it,
+checks the result, and force-pushes `main` (with lease). `main` is rebased, so its history is
+rewritten whenever upstream moves. Since 2026-12-17 it no longer pushes upstream's tags here: a
+release tag pushed to this fork would start upstream's release jobs in it. The tags already here
+stop at v7.9.5.
 
-The checks are `npm ci`, `npm run check` and four of the web test files (`CanvasMirror`, `Play`,
-`Guests`, `WebrtcStream`), not the whole web suite and none of the Rust stages.
+The checks are `npm ci`, `npm run check` and the whole web test suite (`node --test "*.test.mjs"`),
+none of the Rust stages.
 
-If the rebase conflicts or a check fails, it pushes nothing and writes the reason to
-`.git/fork-sync.log` in that clone. It also tries to open an issue titled "Upstream sync needs
-attention" here, which cannot work while issues are turned off for this fork, as they are now.
+If the rebase conflicts or a check fails, it pushes nothing, writes the reason to
+`.git/fork-sync.log` in that clone, and opens an issue titled "Upstream sync needs attention" here
+(or adds a comment to the one already open).
 
 ## GitHub Actions on this fork
 
