@@ -6,26 +6,62 @@ the projects named in [NOTICE](../NOTICE). This fork keeps those notices and the
 
 ## What this fork changes
 
-Modified on 2026-12-11:
+One change, in the web pages only. Added on 2026-12-11 and modified on 2026-12-15:
 
-- **Video in a Tesla browser while driving.** A Tesla's browser stops showing `<video>` elements
-  once the car is in gear, though it keeps decoding them, so the web player froze on its first
-  frame. The web player, console stream page and guest page now draw the stream's video track onto
-  a canvas laid over the video (`MediaStreamTrackProcessor`, with a per-frame copy as the
-  fallback). It turns on by itself in a car browser (touch screen on desktop Linux, or "Tesla" in
-  the user agent) and can be forced per device with `?canvas=on`, `?canvas=off` or
-  `?canvas=auto` on the page address.
+- **Video in a Tesla browser while the car is in gear.** A Tesla's browser stops showing `<video>`
+  elements once the car is in gear, though it keeps decoding them, so the web player held its
+  first frame or went black. The play page, the console's Stream page and the guest page draw the
+  stream's video track onto a canvas laid over the video (`MediaStreamTrackProcessor`, with a copy
+  of the video element per animation frame as the fallback).
+  - **When it is on.** By itself for a `Tesla` or `QtCarBrowser` user agent, and for desktop Linux
+    (not Android or ChromeOS) whose only pointer is a touch screen: touch points, and no mouse or
+    trackpad. A Linux laptop with a touch screen is left alone. `?canvas=on`, `?canvas=off` or
+    `?canvas=auto` on the page's address chooses per device and is remembered there.
+  - **2026-12-15.** The mirror finds a new video track from the video element's own events
+    instead of a timer, and the rule above replaced "any touch screen on desktop Linux".
   - New: `rust/web/src/lib/webrtc/canvas-mirror.ts`, `rust/web/CanvasMirror.test.mjs`
   - Changed: `rust/web/src/play/Play.svelte`, `rust/web/src/pages/Stream.svelte`,
     `rust/web/src/guest/Guest.svelte` (one import and `use:canvasMirror` on the video)
 
+This is for passengers: the driver should not watch a screen while driving.
+
+The change is proposed upstream as
+[RamazanKara/Rubylight#298](https://github.com/RamazanKara/Rubylight/pull/298), open as of
+2026-12-17. If it is merged, this fork has nothing of its own left in the web pages.
+
+As of 2026-12-17 this source version has been run in headless Edge against the fake host in
+`rust/web/scripts/fake-stream.cjs`, not yet confirmed in a car. An earlier form of the same
+approach, a script added to the release build's pages, has run in a Tesla.
+
+## Branches
+
+- `main`: upstream `main` with this fork's commits on top (the change above, this folder).
+- `feat/car-browser-canvas`: the branch behind the upstream pull request. The change and its
+  docs on upstream `main`, without this folder.
+- `pr-298-assets`: screenshots linked from the pull request. Not code.
+
 ## Staying current with upstream
 
-`main` is upstream `main` with this fork's commits on top. [`sync-upstream.ps1`](sync-upstream.ps1)
-runs every day: it fetches upstream and its release tags, replays the fork's commits, runs the web
-checks, and force-pushes `main`. If the replay conflicts or a check fails, it pushes nothing and
-opens an issue titled "Upstream sync needs attention" here.
+[`sync-upstream.ps1`](sync-upstream.ps1) runs every day at 5 AM as the scheduled task "Rubylight
+fork upstream sync" on Dave's PC. It fetches upstream `main` and its tags, rebases this fork's
+commits onto it, checks the result, and force-pushes `main` (with lease) and the tags. `main` is
+rebased, so its history is rewritten whenever upstream moves.
 
-The sync runs on Dave's PC as the scheduled task "Rubylight fork upstream sync" (daily, 5 AM), not
-in GitHub Actions: GitHub keeps a fork's workflows off until they are enabled, so upstream's CI and
-release workflows don't run here.
+The checks are `npm ci`, `npm run check` and four of the web test files (`CanvasMirror`, `Play`,
+`Guests`, `WebrtcStream`), not the whole web suite and none of the Rust stages.
+
+If the rebase conflicts or a check fails, it pushes nothing and writes the reason to
+`.git/fork-sync.log` in that clone. It also tries to open an issue titled "Upstream sync needs
+attention" here, which cannot work while issues are turned off for this fork, as they are now.
+
+## GitHub Actions on this fork
+
+Actions are enabled here as of 2026-12-17, so upstream's workflows run in this fork on pushes to
+`main` that touch their paths, the daily sync included. They are upstream's checks running on a
+copy, not this fork's own CI:
+
+- The web, lint and test jobs run as they do upstream.
+- The "Rubylight Windows" packaging job fails here: it reuses the service package of an earlier
+  release, and this fork has no releases.
+- This fork publishes no releases or builds. Get Rubylight from
+  [upstream's releases](https://github.com/RamazanKara/Rubylight/releases).
