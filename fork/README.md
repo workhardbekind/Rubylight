@@ -45,9 +45,9 @@ approach, a script added to the release build's pages, has run in a Tesla.
 [`sync-upstream.ps1`](sync-upstream.ps1) runs every day at 5 AM as the scheduled task "Rubylight
 fork upstream sync" on Dave's PC. It fetches upstream `main`, rebases this fork's commits onto it,
 checks the result, and force-pushes `main` (with lease). `main` is rebased, so its history is
-rewritten whenever upstream moves. Since 2026-12-17 it no longer pushes upstream's tags here: a
-release tag pushed to this fork would start upstream's release jobs in it. The tags already here
-stop at v7.9.5.
+rewritten whenever upstream moves. It also pushes upstream's tags here, but only
+while this fork's "Rubylight Windows" workflow is turned off, as it is since 2026-12-17: that is
+the one workflow a tag starts, and a release tag would start upstream's release jobs in this fork.
 
 The checks are `npm ci`, `npm run check` and the whole web test suite (`node --test "*.test.mjs"`),
 none of the Rust stages.
@@ -62,8 +62,9 @@ Actions are enabled here as of 2026-12-17, so upstream's workflows run in this f
 `main` that touch their paths, the daily sync included. They are upstream's checks running on a
 copy, not this fork's own CI:
 
-- The web, lint and test jobs run as they do upstream.
-- The "Rubylight Windows" packaging job fails here: it reuses the service package of an earlier
-  release, and this fork has no releases.
+- The "Rubylight Windows" workflow is turned off here. It holds upstream's release jobs, which a
+  tag would start, and its packaging job cannot pass in a fork with no releases. Its lint, test
+  and web-check jobs are off with it; the daily sync runs the web checks on Dave's PC instead.
+- The other workflows (developer checks, the Nightjar client builds) run as they do upstream.
 - This fork publishes no releases or builds. Get Rubylight from
   [upstream's releases](https://github.com/RamazanKara/Rubylight/releases).
