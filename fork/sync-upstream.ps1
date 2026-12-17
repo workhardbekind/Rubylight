@@ -4,9 +4,11 @@
 
 .DESCRIPTION
   Fetches upstream main and its tags, rebases the fork's own commits (origin/main minus
-  upstream/main) onto upstream main, runs the web checks for the fork's changes, and
-  force-pushes main (with lease) and the tags to origin. When the rebase conflicts or the
-  checks fail it pushes nothing and opens (or comments on) one issue in the fork.
+  upstream/main) onto upstream main, runs the web checks (the whole web test suite), and
+  force-pushes main (with lease) to origin. Upstream's tags are fetched into this clone but never
+  pushed: a release tag pushed to the fork would start upstream's release jobs there. When the
+  rebase conflicts or the checks fail it pushes nothing and opens (or comments on) one issue in
+  the fork, which needs issues turned on for it.
 
   Run from any clone with remotes "origin" (the fork) and "upstream". Needs git, gh (signed
   in) and npm. Register a daily run with -Register.
@@ -46,9 +48,14 @@ function Report-Problem([string]$why) {
   Write-Log "problem: $why"
   if ($DryRun) { return }
   $body = "The daily sync could not move ``main`` onto upstream ``$upstreamHead``.`n`n$why`n`nRebase the fork's commits by hand (``git rebase upstream/main``), fix them, and push; the next run carries on."
-  $open = gh issue list -R $fork --state open --search "in:title `"$issueTitle`"" --json number --jq '.[0].number' 2>$null
-  if ($open) { gh issue comment $open -R $fork --body $body | Out-Null }
-  else { gh issue create -R $fork --title $issueTitle --body $body | Out-Null }
+  # The title is matched here and the text goes through a file: Windows PowerShell mangles quotes
+  # inside an argument to gh.
+  $issues = gh issue list -R $fork --state open --limit 100 --json number,title 2>$null | ConvertFrom-Json
+  $open = @($issues) | Where-Object { $_.title -eq $issueTitle } | Select-Object -First 1
+  $bodyFile = Join-Path $repo '.git\fork-sync-issue.md'
+  [IO.File]::WriteAllText($bodyFile, $body, (New-Object Text.UTF8Encoding($false)))
+  if ($open) { gh issue comment $open.number -R $fork --body-file $bodyFile | Out-Null }
+  else { gh issue create -R $fork --title $issueTitle --body-file $bodyFile | Out-Null }
 }
 
 try {
@@ -77,7 +84,7 @@ try {
     $checks = @(
       @{ name = 'npm ci'; run = { npm ci --no-audit --no-fund --loglevel=error } },
       @{ name = 'svelte-check'; run = { npm run check } },
-      @{ name = 'web tests'; run = { node --test CanvasMirror.test.mjs Play.test.mjs Guests.test.mjs WebrtcStream.test.mjs } }
+      @{ name = 'web tests'; run = { node --test "*.test.mjs" } }
     )
     foreach ($check in $checks) {
       # npm and node write notices to stderr; with 'Stop' PowerShell would throw on them, so
@@ -96,7 +103,6 @@ try {
 
   if ($DryRun) { Write-Log 'dry run: rebased and checked, not pushed'; return }
   Invoke-Git push --quiet --force-with-lease=main:origin/main origin main | Out-Null
-  Invoke-Git push --quiet origin --tags | Out-Null
   Write-Log "pushed main on top of upstream $upstreamHead"
 
   # Say so once upstream ships its own fix, so the fork's copy can be dropped.
