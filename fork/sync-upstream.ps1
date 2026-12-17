@@ -5,8 +5,9 @@
 .DESCRIPTION
   Fetches upstream main and its tags, rebases the fork's own commits (origin/main minus
   upstream/main) onto upstream main, runs the web checks (the whole web test suite), and
-  force-pushes main (with lease) to origin. Upstream's tags are fetched into this clone but never
-  pushed: a release tag pushed to the fork would start upstream's release jobs there. When the
+  force-pushes main (with lease) to origin. Upstream's tags are pushed too, but only while the
+  fork's "Rubylight Windows" workflow is turned off: it is the one workflow a tag starts, and a
+  release tag would start upstream's release jobs in the fork. When the
   rebase conflicts or the checks fail it pushes nothing and opens (or comments on) one issue in
   the fork, which needs issues turned on for it.
 
@@ -22,6 +23,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $fork = 'workhardbekind/Rubylight'
 $log = Join-Path $repo '.git\fork-sync.log'  # inside .git, so it never dirties the clone
 $issueTitle = 'Upstream sync needs attention'
+$tagWorkflow = 'rust-windows.yml'  # the only upstream workflow that a tag push starts
 
 function Write-Log([string]$text) {
   $line = '{0:yyyy-MM-dd HH:mm:ss} {1}' -f (Get-Date), $text
@@ -44,6 +46,17 @@ function Invoke-Git {
   $out
 }
 
+# Upstream's tags go to the fork only while its tag-triggered workflow is off (see .DESCRIPTION).
+function Push-Tags {
+  $state = gh api "repos/$fork/actions/workflows/$tagWorkflow" --jq '.state' 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $state -or $state -eq 'active') {
+    Write-Log "tags not pushed: the fork's $tagWorkflow workflow is '$state' (turn it off to push tags)"
+    return
+  }
+  if ($DryRun) { Write-Log 'dry run: tags not pushed'; return }
+  Invoke-Git push --quiet origin --tags | Out-Null
+}
+
 function Report-Problem([string]$why) {
   Write-Log "problem: $why"
   if ($DryRun) { return }
@@ -64,7 +77,7 @@ try {
   Invoke-Git fetch --quiet origin main | Out-Null
   $upstreamHead = (Invoke-Git rev-parse --short upstream/main).Trim()
   & git -C $repo merge-base --is-ancestor upstream/main origin/main
-  if ($LASTEXITCODE -eq 0) { Write-Log "up to date with upstream $upstreamHead"; return }
+  if ($LASTEXITCODE -eq 0) { Write-Log "up to date with upstream $upstreamHead"; Push-Tags; return }
 
   $ours = @(Invoke-Git rev-list --reverse upstream/main..origin/main)
   Write-Log "upstream moved to $upstreamHead; replaying $($ours.Count) fork commit(s)"
@@ -103,6 +116,7 @@ try {
 
   if ($DryRun) { Write-Log 'dry run: rebased and checked, not pushed'; return }
   Invoke-Git push --quiet --force-with-lease=main:origin/main origin main | Out-Null
+  Push-Tags
   Write-Log "pushed main on top of upstream $upstreamHead"
 
   # Say so once upstream ships its own fix, so the fork's copy can be dropped.
