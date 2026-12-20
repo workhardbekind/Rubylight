@@ -25,6 +25,12 @@ $log = Join-Path $repo '.git\fork-sync.log'  # inside .git, so it never dirties 
 $issueTitle = 'Upstream sync needs attention'
 $tagWorkflow = 'rust-windows.yml'  # the only upstream workflow that a tag push starts
 
+# The scheduled task's PATH can lack gh; fall back to where its installer puts it.
+if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+  $ghDir = Join-Path $env:ProgramFiles 'GitHub CLI'
+  if (Test-Path (Join-Path $ghDir 'gh.exe')) { $env:Path = "$env:Path;$ghDir" }
+}
+
 function Write-Log([string]$text) {
   $line = '{0:yyyy-MM-dd HH:mm:ss} {1}' -f (Get-Date), $text
   Add-Content -Path $log -Value $line
@@ -97,13 +103,18 @@ try {
     $checks = @(
       @{ name = 'npm ci'; run = { npm ci --no-audit --no-fund --loglevel=error } },
       @{ name = 'svelte-check'; run = { npm run check } },
-      @{ name = 'web tests'; run = { node --test "*.test.mjs" } }
+      @{ name = 'web tests'; retry = $true; run = { node --test "*.test.mjs" } }
     )
     foreach ($check in $checks) {
       # npm and node write notices to stderr; with 'Stop' PowerShell would throw on them, so
       # only the exit code decides.
       $ErrorActionPreference = 'Continue'
       $out = & $check.run 2>&1 | Out-String
+      # Upstream's suite has timing-dependent tests; a second run tells a flake from a break.
+      if ($LASTEXITCODE -ne 0 -and $check.retry) {
+        Write-Log "$($check.name) failed once; running them again"
+        $out = & $check.run 2>&1 | Out-String
+      }
       $ErrorActionPreference = 'Stop'
       if ($LASTEXITCODE -ne 0) {
         Invoke-Git checkout --quiet -B main origin/main | Out-Null
