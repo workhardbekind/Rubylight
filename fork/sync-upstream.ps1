@@ -88,10 +88,17 @@ try {
   $ours = @(Invoke-Git rev-list --reverse upstream/main..origin/main)
   Write-Log "upstream moved to $upstreamHead; replaying $($ours.Count) fork commit(s)"
   Invoke-Git checkout --quiet -B main origin/main | Out-Null
+  # git reports a conflict on stderr; with 'Stop' that would throw and leave the rebase half done,
+  # so let only the exit code decide.
+  $ErrorActionPreference = 'Continue'
   & git -C $repo rebase --quiet upstream/main 2>&1 | Out-Null
-  if ($LASTEXITCODE -ne 0) {
+  $rebased = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  if ($rebased -ne 0) {
     $conflicts = (& git -C $repo diff --name-only --diff-filter=U) -join ', '
+    $ErrorActionPreference = 'Continue'
     & git -C $repo rebase --abort 2>&1 | Out-Null
+    $ErrorActionPreference = 'Stop'
     Invoke-Git checkout --quiet -B main origin/main | Out-Null
     Report-Problem "The rebase conflicted in: $conflicts"
     return
