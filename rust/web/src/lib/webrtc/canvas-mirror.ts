@@ -34,7 +34,7 @@ export function carBrowser(ua: string, maxTouchPoints: number, mouse: boolean): 
 /** Whether the browser reports a mouse or trackpad: a pointer that is precise or can hover. */
 export function hasMouse(): boolean {
   try {
-    return window.matchMedia('(any-pointer: fine), (any-hover: hover)').matches;
+    return window.matchMedia('(any-pointer: fine)').matches || window.matchMedia('(any-hover: hover)').matches;
   } catch {
     return false;
   }
